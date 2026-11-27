@@ -78,7 +78,7 @@ test("clear policy preserves human-owned lifecycle affordances", () => {
 			detailedSummary: "Goal: full objective\nStatus: complete",
 			auditorReport: "Audit Report\n\n<approved/>",
 		}),
-		"Goal audit approved.\n\nAuditor approval:\nAudit Report\n\n<approved/>\n\nGoal complete.\n\nGoal: full objective\nStatus: complete",
+		"Goal audit approved.\n\nAuditor approval:\nAudit Report\n\nGoal complete.\n\nGoal: full objective\nStatus: complete",
 	);
 	// When the auditor approves, the full auditor output MUST be included in the
 	// completion report so the executor agent can see the auditor's reasoning.
@@ -96,8 +96,12 @@ test("clear policy preserves human-owned lifecycle affordances", () => {
 		detailedSummary: "Goal: Build X\nStatus: active",
 		auditorReport: longAuditorReport,
 	});
-	assert.ok(result.includes(longAuditorReport), "completion report must include full auditor output");
-	assert.ok(result.includes("<approved/>"), "completion report must include the approval marker from the auditor");
+	// The auditor's reasoning must survive verbatim; only the machine verdict
+	// marker is stripped from display (the verdict is conveyed by the
+	// surrounding copy and persisted structurally in the ledger).
+	const strippedInput = longAuditorReport.replace("<approved/>", "").trim();
+	assert.ok(result.includes(strippedInput), "completion report must include full auditor reasoning");
+	assert.ok(!result.includes("<approved/>"), "completion report must strip the machine marker from display");
 	assert.ok(result.includes("Goal audit approved."), "completion report must indicate audit approval");
 	assert.equal(
 		buildGoalCreatedReport({ objective: "# Objective\nShip the feature.", detailedSummary: "Status: active" }),

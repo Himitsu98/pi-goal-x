@@ -92,7 +92,7 @@ test("buildCompletionReport handles updated objective display", () => {
 		auditorReport: "Inspected and verified.\n\n<approved/>",
 	});
 	assert.ok(report.includes("Goal complete."));
-	assert.ok(report.includes("<approved/>"));
+	assert.ok(!report.includes("<approved/>"), "machine marker stripped from display");
 });
 
 // ─── tweak persist-path simulation (shared proposal validators) ────────────

@@ -151,7 +151,7 @@ test("sync + approval path: report includes new objective and approval", () => {
 		auditorReport: "Inspected and verified.\n\n<approved/>",
 	});
 	assert.ok(report.includes("Goal audit approved."), "must say approved");
-	assert.ok(report.includes("<approved/>"), "must include approval marker");
+	assert.ok(!report.includes("<approved/>"), "must strip machine marker from display text");
 	assert.ok(report.includes("Goal complete."), "must conclude with Goal complete.");
 	assert.ok(report.includes("Build feature Y"), "must reference the updated objective");
 });
@@ -327,7 +327,7 @@ test("all three bypass paths produce correct distinct reports", () => {
 	assert.ok(esc.includes("Goal audit skipped."), "esc: header");
 	assert.ok(disabled.includes("auditor disabled in settings"), "disabled: specific reason");
 	assert.ok(esc.includes("auditor bypassed (user pressed Escape during audit)"), "esc: specific reason");
-	assert.ok(approval.includes("<approved/>"), "approval: marker");
+	assert.ok(!approval.includes("<approved/>"), "approval: machine marker stripped from display");
 	assert.ok(!disabled.includes("<approved/>"), "disabled: no marker");
 	assert.ok(!esc.includes("<approved/>"), "esc: no marker");
 	assert.ok(approval.includes("Goal complete."), "approval: complete");

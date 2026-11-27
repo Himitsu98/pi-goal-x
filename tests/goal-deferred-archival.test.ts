@@ -119,7 +119,7 @@ test("approval path: buildCompletionReport includes auditor report", () => {
 		auditorReport: "Auditor: I have verified all requirements.\n\n<approved/>",
 	});
 	assert.ok(report.includes("Goal audit approved."), "approval path must say 'Goal audit approved.'");
-	assert.ok(report.includes("<approved/>"), "approval path must include the approval marker from the auditor");
+	assert.ok(!report.includes("<approved/>"), "approval path must strip the machine marker from display text");
 	assert.ok(report.includes("Auditor: I have verified all requirements."), "approval path must include full auditor output");
 	assert.ok(report.includes("Goal complete."), "approval path must conclude with 'Goal complete.'");
 });

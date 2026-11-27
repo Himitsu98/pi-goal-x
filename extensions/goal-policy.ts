@@ -192,9 +192,17 @@ export function skipAllSubtasks(task: GoalTask, now: string, reason: string): Go
 	};
 }
 
+// Strip auditor verdict markers (<approved/>/<disapproved/>) for display;
+// they are machine syntax, and the verdict is already conveyed by the
+// surrounding copy and persisted structurally in the ledger.
+export function stripAuditMarkers(text: string): string {
+	return text.replace(/<\/?(?:dis)?approved\s*\/?>\s*/g, "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export function buildCompletionReport(args: { detailedSummary: string; auditorReport?: string | null; auditSkippedReason?: string | null; taskSummary?: string | null }): string {
 	const auditSkipped = args.auditSkippedReason?.trim();
-	const auditorReport = args.auditorReport?.trim();
+	const trimmedReport = args.auditorReport?.trim();
+	const auditorReport = trimmedReport ? stripAuditMarkers(trimmedReport) : trimmedReport;
 	const lines = auditSkipped
 		? ["Goal audit skipped.", "", "Reason: " + auditSkipped, "", "Goal complete."]
 		: auditorReport

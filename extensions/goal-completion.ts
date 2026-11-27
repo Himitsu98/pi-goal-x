@@ -1,7 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {type AgentToolResult, type ExtensionContext} from "@earendil-works/pi-coding-agent";
 import {GOAL_AUDIT_ENTRY, detailedSummary, goalDetails} from "./goal-format.ts";
-import {buildCompletionReport, buildTaskSummary, taskCompletionBlockWarning, validateGoalCompletion} from "./goal-policy.ts";
+import {buildCompletionReport, buildTaskSummary, stripAuditMarkers, taskCompletionBlockWarning, validateGoalCompletion} from "./goal-policy.ts";
 import { loadGoalSettings } from "./settings/resolve.ts";
 import {runGoalCompletionAuditor, type GoalAuditorResult} from "./goal-auditor.ts";
 import {nowIso, type GoalRecord} from "./goal-record.ts";
@@ -207,11 +207,11 @@ export async function runGoalCompletionFlow(core: GoalCompletionCore, ctx: Exten
 		if (!settle({type: "audit_result", auditId, goalId: target.id, verdict, report: auditor.output || auditor.error || "Auditor produced no output.", at: nowIso()})) return persistenceError();
 		core.view.setAuditResult(verdict, auditor.output || auditor.error || "Auditor produced no output.");
 		if (!auditor.approved) {
-			const text = ["Goal audit rejected.", "", "Goal completion rejected by independent auditor.", auditor.model ? `Auditor model: ${auditor.model}${auditor.thinkingLevel ? `:${auditor.thinkingLevel}` : ""}` : undefined, auditor.error ? `Auditor error: ${auditor.error}` : undefined, "", auditor.output || "Auditor produced no approval marker."].filter(line => line !== undefined).join("\n");
+			const text = ["Goal audit rejected.", "", "Goal completion rejected by independent auditor.", auditor.model ? `Auditor model: ${auditor.model}${auditor.thinkingLevel ? `:${auditor.thinkingLevel}` : ""}` : undefined, auditor.error ? `Auditor error: ${auditor.error}` : undefined, "", auditor.output ? stripAuditMarkers(auditor.output) : "Auditor produced no approval marker."].filter(line => line !== undefined).join("\n");
 			message("rejected", text, auditor.model);
 			return {content: [{type: "text", text}], details: goalDetails(core.state.goal)};
 		}
-		message("approved", ["Auditor: I approve this completion claim.", auditor.model ? `Auditor model: ${auditor.model}${auditor.thinkingLevel ? `:${auditor.thinkingLevel}` : ""}` : undefined, "", auditor.output || "Auditor approved completion."].filter(line => line !== undefined).join("\n"), auditor.model);
+		message("approved", ["Auditor: I approve this completion claim.", auditor.model ? `Auditor model: ${auditor.model}${auditor.thinkingLevel ? `:${auditor.thinkingLevel}` : ""}` : undefined, "", auditor.output ? stripAuditMarkers(auditor.output) : "Auditor approved completion."].filter(line => line !== undefined).join("\n"), auditor.model);
 		return commitCompletion(core, ctx, {goal: target, focus, auditorReport: auditor.output});
 	} catch (error) {
 		if (isStaleExtensionContextError(error)) return cancelled();
