@@ -2,6 +2,7 @@
 // root initializes unrelated media/native modules and dominates cold startup.
 export { Editor } from "@earendil-works/pi-tui/dist/components/editor.js";
 export { Text } from "@earendil-works/pi-tui/dist/components/text.js";
+export { Markdown } from "@earendil-works/pi-tui/dist/components/markdown.js";
 export { Key, matchesKey, parseKey, isKittyProtocolActive } from "@earendil-works/pi-tui/dist/keys.js";
 export { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui/dist/utils.js";
 

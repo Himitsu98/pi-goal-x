@@ -1,6 +1,6 @@
 import { t } from "./i18n/index.ts";
-import { type Theme } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { getMarkdownTheme, type Theme } from "@earendil-works/pi-coding-agent";
+import { Markdown, Text } from "@earendil-works/pi-tui";
 import { commandInstructions, type GoalCommands } from "./goal-controls.ts";
 import {
 	displayStatusLabel,
@@ -56,8 +56,12 @@ function usageLines(goal: GoalRecord): string[] {
 
 export function detailedSummary(goal: GoalRecord | null, commands?: GoalCommands): string {
 	if (!goal) return commandInstructions("No goal is set. Use /goal <objective> or /sisyphus <objective> to start immediately.", commands);
+	// Multi-line objectives start on their own line so a leading markdown
+	// token (e.g. `#` heading, `*` list) renders instead of being glued
+	// behind the `Goal:` prefix.
+	const objective = goal.objective.includes("\n") ? `Goal:\n${goal.objective}` : `Goal: ${goal.objective}`;
 	const lines = [
-		`Goal: ${goal.objective}`,
+		objective,
 		`Status: ${statusLabel(goal)}`,
 		`Auto-continue: ${goal.autoContinue ? "on" : "off"}`,
 		...usageLines(goal),
@@ -105,14 +109,14 @@ export function goalTextResult(text: string, goal: GoalRecord | null, terminate?
 	return { content: [{ type: "text" as const, text }], details: goalDetails(goal), ...(terminate === undefined ? {} : { terminate }) };
 }
 
-export function renderGoalResult(result: { details?: unknown; content: Array<{ type: string; text?: string }> }, options: { expanded?: boolean } | undefined, theme: Theme): Text {
+export function renderGoalResult(result: { details?: unknown; content: Array<{ type: string; text?: string }> }, options: { expanded?: boolean } | undefined, theme: Theme): Text | Markdown {
 	const first = result.content.find((item) => item.type === "text" && typeof item.text === "string");
 	const firstText = first?.text ?? "";
 	const details = result.details as GoalStateEntry | undefined;
 	if (details && typeof details === "object" && "resultDetail" in details && details.resultDetail && options?.expanded) {
-		// E7: the collapsed heading stays byte-identical; the full reason is one
-		// keystroke away in the expanded tool-result detail view.
-		return new Text(`${firstText}\n${details.resultDetail}`, 0, 0);
+		// E7: the collapsed heading stays byte-identical; the expanded detail
+		// carries the goal objective verbatim, which is authored in markdown.
+		return new Markdown(`${firstText}\n${details.resultDetail}`, 0, 0, getMarkdownTheme());
 	}
 	if (!details || typeof details !== "object" || !("goal" in details)) {
 		return new Text(firstText, 0, 0);
@@ -125,8 +129,10 @@ export function renderGoalResult(result: { details?: unknown; content: Array<{ t
 		|| firstText.startsWith("Goal aborted.")
 		|| firstText.startsWith("Goal confirmed and created.")
 	) {
-		return new Text(firstText, 0, 0);
+		// Audit and lifecycle texts embed the auditor's markdown report.
+		return new Markdown(firstText, 0, 0, getMarkdownTheme());
 	}
+	// The collapsed one-line summary stays plain by design.
 	return new Text(theme.fg("accent", `${t("Goal")} `) + theme.fg("muted", oneLineSummary(details.goal)), 0, 0);
 }
 
@@ -188,14 +194,16 @@ export function renderGoalEvent(message: { details?: GoalEventDetails }, options
 	);
 }
 
-export function renderGoalAuditEvent(message: { content?: unknown; details?: GoalAuditEventDetails }, _options: { expanded: boolean }, theme: Theme): Text {
+export function renderGoalAuditEvent(message: { content?: unknown; details?: GoalAuditEventDetails }, _options: { expanded: boolean }, _theme: Theme): Text | Markdown {
 	const phase = message.details?.phase ?? "started";
 	const label = phase === "approved" ? t("Goal audit approved") : phase === "rejected" ? t("Goal audit rejected") : phase === "skipped" ? t("Goal audit skipped") : t("Goal audit started");
 	const content = typeof message.content === "string" ? message.content : t("{heading}.", { heading: label });
-	return new Text(
-		theme.fg("customMessageLabel", label) + "\n" + theme.fg("customMessageText", content),
+	// The audit report body is model-generated markdown; the label becomes a bold heading.
+	return new Markdown(
+		`**${label}**\n\n${content}`,
 		0,
 		0,
+		getMarkdownTheme(),
 	);
 }
 
