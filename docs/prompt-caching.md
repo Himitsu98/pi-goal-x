@@ -26,11 +26,15 @@ Provider references: [Anthropic prompt caching](https://platform.claude.com/docs
 
 Active requests split goal text by how often it changes.
 
-- **Policy block**: rules, objective, contract, limits and status. When it changes (pause, resume, settings, budget or run limits), the new block is appended with a line saying it supersedes the earlier ones. Nothing before it moves, so the cached prefix survives. Every request that still has older policy blocks in history ends with a line saying only the latest one applies.
+- **Policy block**: rules, objective, contract, limits and status. When it changes (pause, resume, settings, budget or run limits), the new block is appended with a line saying it supersedes the earlier ones. Nothing before it moves, so the cached prefix survives. When the policy goes back to a text already in history (pause, then resume), a one-line pointer to that block is appended instead of the full text, so long goals with many pauses never hit the block limit. Every request that still has older policy blocks in history ends with a line saying only the latest one applies.
 - **Task list**: kept as snapshots. A change appends a new snapshot; an unchanged list adds nothing.
 - **Request-only text**: usage, run counts, scheduling waits, stall notes and one-shot reminders go at the very end of each request and are never kept. They clear by simply not being sent again, so nothing stale is left in history.
 
-Retention starts over (one uncached request) only when the goal's scope changes (a different goal, or a changed objective, verification contract or sisyphus mode), history is rewritten (compaction, session-tree moves), a tool-result boundary is unsafe, or a bound is hit: at most 12 policy blocks, 48 tails and 24 KiB of task-list snapshots per session, across at most 16 session/model identities. No full-state tails are persisted. Older snapshots are historical, and the current policy takes precedence over cache reuse.
+When a goal ends, a draft is open, a checkpoint goes stale or only unfocused goals remain, the blocks already sent stay where they are and one short block says the goal blocks no longer apply (`[PI GOAL ENDED]` or `[PI GOAL ON HOLD]`). Dropping them would shift everything after them and miss the cache once. A goal that starts after one of these needs no reset either: its policy block supersedes the rest, and its task list is sent again.
+
+A message that is the same message with new text (same role and time) leaves the blocks where they were: the cache is lost from that message on either way, and moving the blocks would lose it from the first block on. More than two such edits in one request, or a different message in the same place, count as a rewrite. Another extension that adds a note to the newest message on every request is the usual case.
+
+Retention starts over (one uncached request) only when history is rewritten (compaction, session-tree moves), a tool-result boundary is unsafe, or a bound is hit: at most 12 policy blocks, 48 tails and 24 KiB of task-list snapshots per session, across at most 16 session/model identities. The blocks are saved in the session file as small custom entries, so a restart or /resume rebuilds the same prefix; a saved block is used only if the messages before it are the same messages (same role and time), otherwise retention starts clean. Switching to another goal, or changing the objective, adds a new policy block and a fresh task list (or a note that there is none) at the end and keeps everything before it. Older snapshots are historical, and the current policy takes precedence over cache reuse.
 
 Measured with `experiments/prompt-cache/simulate.ts` (request construction only, not live provider hit rates; 128-token blocks, cached reads priced at a tenth). Uncached input tokens, 0.35.0 against this layout:
 
@@ -46,12 +50,20 @@ Big prefix breaks in these sessions went from one or two to none. The floor with
 
 Pi hands the extension a fresh copy of the history on every request. To tell whether anything earlier changed, the extension compares each request with a snapshot of the last one (text up to 4,096 characters as it is, longer text as a SHA-256). Only new messages are copied, so the check stays cheap as a session grows: about 7 ms of a goal turn at 2.8 MiB of history, where hashing every message took 27 ms.
 
-Explicit-marker relocation skips all retained live text and tolerates Pi's trailing effort-only messages. Another extension's content-bearing suffix is left alone. Changing models/providers starts a separate retention identity. Unknown session identities do not retain history between requests.
+Explicit-marker relocation skips all retained live text and tolerates Pi's trailing effort-only messages. Another extension's content-bearing suffix is left alone. Changing models/providers starts a separate retention identity. A host that gives no session id is keyed by its session object. Only a request with no session at all retains nothing.
 
 Validation now includes advancing SDK request chains, combined effort-marker/retention regressions, 1,000-turn growth bounds and a 64 KiB–4 MiB history-cost gate. These are request-construction and CPU measurements, not live provider hit-rate claims.
 
 ## Seeing the real hit rate
 
-`/goal-status verbose` shows how much of each request the provider read from its cache this session, taken from the usage record on every assistant message (requests under 2,000 tokens are ignored). If the rate falls to nearly zero on two requests in a row after working well, a warning says so. Something early in the prompt changed: another extension, a model or provider switch, compaction, or the cache expired. Providers that do not report cache reads show nothing.
+`/goal-status verbose` shows how much of each request the provider read from its cache this session, taken from the usage record on every assistant message (requests under 2,000 tokens are ignored). If the rate falls to nearly zero on two requests in a row after working well, a warning says so and adds whether the goal blocks were restarted and why. The verbose status shows the same line. Something early in the prompt changed: another extension, a model or provider switch, compaction, or the cache expired. Providers that do not report cache reads show nothing.
 
 The usage line (`Goal snapshot: …`) is only sent with a token budget or when `showContextUsage` is on. It changes every request and is never cached, and a bare running total can read like context exhaustion.
+
+## Testing without an API key
+
+`tests/support/provider-cache-models.mjs` models how each provider caches a prompt and builds the payload Pi sends it: Anthropic, Bedrock and OpenRouter-to-Anthropic with their breakpoints (a 20-block lookback, at most four, a 1,024-token minimum, 5-minute or 1-hour lifetimes that a hit renews); OpenAI (a 1,024-token minimum, 128-token steps, a cache key), Gemini, DeepSeek and xAI as automatic prefix caches. Where a provider documents no number (the step and lifetime of Gemini, xAI's minimum), the value is an assumption and is marked in the file.
+
+- `tests/goal-cache-provider-fuzz.test.ts` runs long random walks through each model: goals, pauses, tasks, tool batches (including parallel calls), huge, Unicode and image content, compaction, branches, restarts, clock jumps past a lifetime, failed saves and damaged session files. Each request must start with the stable part of the one before and the model must report the read that implies. A failure prints the seed and the shortest list of operations that still fails. Scale it up with `FUZZ_FROM`, `FUZZ_TO`, `FUZZ_STEPS` and `FUZZ_PROVIDER`.
+- `tests/goal-lifecycle-fuzz.test.ts` does the same for goal tools, commands, reloads and restarts, checking state, files on disk and task lists.
+- `tests/support/prefix-fuzz-sdk-worker.mjs` runs real Pi sessions against local servers that apply a model (`API=anthropic|openai|deepseek|xai|google`).
