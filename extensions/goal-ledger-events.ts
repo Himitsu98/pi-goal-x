@@ -12,7 +12,7 @@ export type GoalLedgerEvent =
 	| { type: "audit_result"; goalId: string; auditId?: string; verdict: "approved" | "disapproved" | "error"; report: string; at: string }
 	| { type: "audit_skipped"; goalId: string; auditId?: string; reason: "disabled" | "user_aborted"; provider?: string; model?: string; thinkingLevel?: string; at: string }
 	| { type: "goal_completed"; goalId: string; archivePath?: string; at: string }
-	| { type: "goal_archived"; goalId: string; archivePath: string; at: string }
+	| { type: "goal_archived"; goalId: string; archivePath: string; reason?: "user" | "agent"; at: string }
 	| { type: "goal_archive_failed"; goalId: string; message: string; at: string }
 	| { type: "goal_aborted"; goalId: string; reason: string; archivePath?: string; at: string }
 	| { type: "task_list_set"; goalId: string; taskCount: number; blockCompletion: boolean; at: string }

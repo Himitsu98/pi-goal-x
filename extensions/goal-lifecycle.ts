@@ -107,6 +107,17 @@ export class GoalLifecycle {
 			archive: true,
 			commitFocused: false,
 			mutate: (g) => ({ ...g, status: g.status === "complete" ? "complete" : "paused", stopReason: reason }),
+			// The archival event rides the same write transaction as the archive
+			// itself: when the archive write fails, no goal_archived lands.
+			// (Inside a turn the flush archives only later, so the staged event
+			// falls back to an empty path rather than inventing one.)
+			ledger: (written) => [{
+				type: "goal_archived" as const,
+				goalId: written.id,
+				archivePath: written.archivedPath ?? "",
+				...(reason ? { reason } : {}),
+				at: written.updatedAt,
+			}],
 		});
 		return result.ok ? result.goal : null;
 	}

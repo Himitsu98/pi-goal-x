@@ -28,7 +28,7 @@ const EVENT_FIELDS: Record<GoalLedgerEvent["type"], Record<string, Check>> = {
 	audit_result: { goalId: str, verdict, report: str },
 	audit_skipped: { goalId: str, reason: oneOf("disabled", "user_aborted"), provider: optStr, model: optStr, thinkingLevel: optStr },
 	goal_completed: { goalId: str, archivePath: optStr },
-	goal_archived: { goalId: str, archivePath: str },
+	goal_archived: { goalId: str, archivePath: str, reason: optional(oneOf("user", "agent")) },
 	goal_archive_failed: { goalId: str, message: str },
 	goal_aborted: { goalId: str, reason: str, archivePath: optStr },
 	task_list_set: { goalId: str, taskCount: num, blockCompletion: bool },

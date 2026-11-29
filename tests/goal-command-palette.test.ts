@@ -4,7 +4,7 @@
  */
 
 import { createExtensionHarness } from "./support/extension-harness.ts";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -317,6 +317,33 @@ for (const [key, label] of [["strictExecutionContract", "explicit execution cont
 			assert.equal(saved[key], action === "Use inherited value" ? undefined : action.endsWith("true"));
 		}
 	} finally { rmSync(cwd, {recursive: true, force: true}); }
+});
+
+test("/goal-clear archives through the user path and lands one goal_archived event with path and reason", async () => {
+	const cwd = tempDir("goal-clear-ledger-");
+	mkdirSync(path.join(cwd, ".pi", "goals", "archived"), { recursive: true });
+	const h = createHarness(cwd);
+	try {
+		(h.ctx as { hasUI: boolean }).hasUI = true;
+		h.ctx.ui.confirm = async () => true;
+		await h.sessionStart();
+		await h.runCommand("goal-direct", "Create hello.txt");
+		await h.runCommand("goal-clear");
+
+		const ledgerEvents = readFileSync(path.join(cwd, ".pi", "goals", "goal_events.jsonl"), "utf8")
+			.trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+		const archivedEvents = ledgerEvents.filter((event) => event.type === "goal_archived");
+		assert.equal(archivedEvents.length, 1, "exactly one goal_archived event lands");
+		const event = archivedEvents[0]!;
+		assert.equal(event.reason, "user", "the user path records the user reason");
+		assert.equal(typeof event.archivePath, "string");
+		assert.ok((event.archivePath as string).includes("archived"), "archivePath is the real archive destination");
+		assert.equal(typeof event.goalId, "string");
+		assert.equal(typeof event.at, "string");
+		assert.ok(existsSync(path.join(cwd, event.archivePath as string)), "the archived file exists at the recorded path");
+	} finally {
+		removeDir(cwd);
+	}
 });
 
 test("/goal-resume sends any text after the command to the agent", async () => {
