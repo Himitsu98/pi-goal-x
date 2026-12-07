@@ -36,9 +36,10 @@ test("a checkpoint with damaged details still renders", () => {
 
 test("audit events show their phase and their own text", () => {
 	for (const [phase, heading] of [["started", "Goal audit started"], ["approved", "Goal audit approved"], ["rejected", "Goal audit rejected"], ["skipped", "Goal audit skipped"]] as const) {
-		assert.match(text(renderGoalAuditEvent({ content: "Details here.", details: { phase, goalId: "g" } }, { expanded: false }, theme)), new RegExp(`^${heading}\\nDetails here\\.$`));
+		// Fork: the audit label renders as a bold markdown heading, with one blank line before the body (display fix d64b8fc).
+		assert.match(text(renderGoalAuditEvent({ content: "Details here.", details: { phase, goalId: "g" } }, { expanded: false }, theme)), new RegExp(`^${heading}\\n\\nDetails here\\.$`));
 	}
-	assert.equal(text(renderGoalAuditEvent({}, { expanded: false }, theme)), "Goal audit started\nGoal audit started.");
+	assert.equal(text(renderGoalAuditEvent({}, { expanded: false }, theme)), "Goal audit started\n\nGoal audit started.");
 });
 
 test("a goal tool result shows its heading, and the full reason only when expanded", () => {
